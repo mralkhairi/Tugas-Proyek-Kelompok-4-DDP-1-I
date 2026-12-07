@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Analisis & Prediksi Penjualan UKM</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-bold text-slate-900">Analisis & Prediksi Penjualan UKM</h1>
+        <p class="text-sm text-slate-500">Backend Python (Flask) &bull; Simple Moving Average & Rekomendasi Stok</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="cursor-pointer inline-flex items-center px-3 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">
+          Unggah CSV
+          <input id="csvUpload" type="file" accept=".csv" class="hidden" />
+        </label>
+        <a href="/api/download" class="inline-flex items-center px-3 py-2 text-sm font-medium bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-100 transition">
+          Unduh CSV
+        </a>
+        <button id="btnReset" class="px-3 py-2 text-sm font-medium bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition">
+          Reset Data Contoh
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Toast Status -->
+    <div id="statusBanner" class="hidden rounded-lg px-4 py-3 text-sm font-medium"></div>
+
+    <!-- Kontrol Parameter Proyeksi -->
+    <section class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h2 class="text-base font-semibold text-slate-900">Parameter Proyeksi</h2>
+        <span id="periodeBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700">
+          Memuat periode...
+        </span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div>
+          <div class="flex justify-between text-sm mb-1">
+            <label for="smaRange" class="font-medium text-slate-700">Periode Moving Average (SMA)</label>
+            <span id="smaVal" class="font-semibold text-indigo-600">3 bulan</span>
+          </div>
+          <input id="smaRange" type="range" min="1" max="12" value="3" class="w-full accent-indigo-600" />
+        </div>
+        <div>
+          <div class="flex justify-between text-sm mb-1">
+            <label for="growthRange" class="font-medium text-slate-700">Asumsi Pertumbuhan</label>
+            <span id="growthVal" class="font-semibold text-indigo-600">5%</span>
+          </div>
+          <input id="growthRange" type="range" min="-20" max="50" value="5" class="w-full accent-indigo-600" />
+        </div>
+        <div>
+          <div class="flex justify-between text-sm mb-1">
+            <label for="bufferRange" class="font-medium text-slate-700">Stok Pengaman (Buffer)</label>
+            <span id="bufferVal" class="font-semibold text-indigo-600">15%</span>
+          </div>
+          <input id="bufferRange" type="range" min="0" max="40" value="15" class="w-full accent-indigo-600" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Kartu Ringkasan KPI -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 uppercase">Estimasi Omzet Bulan Depan</p>
+        <p id="kpiPredRev" class="text-2xl font-bold text-slate-900 mt-1">-</p>
+        <p id="kpiPredUnits" class="text-xs text-slate-500 mt-1">-</p>
+      </div>
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 uppercase">Total Omzet Historis</p>
+        <p id="kpiHistRev" class="text-2xl font-bold text-slate-900 mt-1">-</p>
+        <p id="kpiHistUnits" class="text-xs text-slate-500 mt-1">-</p>
+      </div>
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 uppercase">Top Pendapatan</p>
+        <p id="kpiTopRevName" class="text-2xl font-bold text-emerald-700 mt-1">-</p>
+        <p id="kpiTopRevDesc" class="text-xs text-slate-500 mt-1">-</p>
+      </div>
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 uppercase">Top Volume Unit</p>
+        <p id="kpiTopVolName" class="text-2xl font-bold text-indigo-700 mt-1">-</p>
+        <p id="kpiTopVolDesc" class="text-xs text-slate-500 mt-1">-</p>
+      </div>
+    </section>
+
+    <!-- Grafik -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900 mb-3">Tren Unit Terjual per Bulan</h2>
+        <div class="h-72">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900 mb-3">Kontribusi Omzet per Kategori</h2>
+        <div class="h-72 flex items-center justify-center">
+          <canvas id="revenueChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tabel Proyeksi & Rekomendasi -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+        <h2 class="text-base font-semibold text-slate-900 mb-3">Tabel Proyeksi & Alokasi Stok Bulan Depan</h2>
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 border-y border-slate-200">
+            <tr>
+              <th class="py-2.5 px-3">Kategori</th>
+              <th class="py-2.5 px-3 text-right">Rata-rata/Bln</th>
+              <th class="py-2.5 px-3 text-right">Prediksi Unit</th>
+              <th class="py-2.5 px-3 text-right">Stok + Buffer</th>
+              <th class="py-2.5 px-3 text-right">Prediksi Omzet</th>
+              <th class="py-2.5 px-3 text-center">Tren</th>
+            </tr>
+          </thead>
+          <tbody id="forecastTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900 mb-3">Rekomendasi Tindakan Bisnis</h2>
+        <div id="recommendationsList" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- Form Tambah Transaksi & Data Mentah -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900 mb-3">Tambah Transaksi Baru</h2>
+        <form id="txForm" class="space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Bulan</label>
+            <select id="inputBulan" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+              <option>Januari</option><option>Februari</option><option>Maret</option>
+              <option selected>April</option><option>Mei</option><option>Juni</option>
+              <option>Juli</option><option>Agustus</option><option>September</option>
+              <option>Oktober</option><option>November</option><option>Desember</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Kategori Produk</label>
+            <input id="inputKategori" type="text" required placeholder="Contoh: Elektronik" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Jumlah Terjual (Unit)</label>
+            <input id="inputUnit" type="number" min="0" required placeholder="Contoh: 160" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Total Pendapatan (Rp)</label>
+            <input id="inputPendapatan" type="number" min="0" required placeholder="Contoh: 48000000" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 transition">
+            Simpan ke CSV
+          </button>
+        </form>
+      </div>
+
+      <div class="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+        <h2 class="text-base font-semibold text-slate-900 mb-3">Riwayat Data Transaksi (sales_history.csv)</h2>
+        <div class="max-h-72 overflow-y-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 border-y border-slate-200 sticky top-0">
+              <tr>
+                <th class="py-2 px-3">Bulan</th>
+                <th class="py-2 px-3">Kategori Produk</th>
+                <th class="py-2 px-3 text-right">Jumlah Terjual</th>
+                <th class="py-2 px-3 text-right">Total Pendapatan</th>
+              </tr>
+            </thead>
+            <tbody id="rawTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const PALETTE = ["#4f46e5", "#10b981", "#f59e0b", "#ef4444", "#06b6d4", "#8b5cf6"];
+    let trendChartInstance = null;
+    let revenueChartInstance = null;
+
+    const formatRp = (num) => "Rp " + Math.round(num).toLocaleString("id-ID");
+    const escapeHtml = (str) =>
+      String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+
+    function showBanner(msg, isError = false) {
+      const el = document.getElementById("statusBanner");
+      el.textContent = msg;
+      el.className = `rounded-lg px-4 py-3 text-sm font-medium ${
+        isError ? "bg-rose-50 text-rose-700 border border-rose-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+      }`;
+      el.classList.remove("hidden");
+      setTimeout(() => el.classList.add("hidden"), 4000);
+    }
+
+    async function loadDashboard() {
+      const sma = document.getElementById("smaRange").value;
+      const growth = document.getElementById("growthRange").value;
+      const buffer = document.getElementById("bufferRange").value;
+
+      document.getElementById("smaVal").textContent = `${sma} bulan`;
+      document.getElementById("growthVal").textContent = `${growth}%`;
+      document.getElementById("bufferVal").textContent = `${buffer}%`;
+
+      const res = await fetch(`/api/report?sma=${sma}&growth=${growth}&buffer=${buffer}`);
+      const data = await res.json();
+      if (!res.ok || data.empty) {
+        showBanner(data.error || "Dataset masih kosong.", true);
+        return;
+      }
+
+      document.getElementById("periodeBadge").textContent = `Periode: ${data.periode} (${data.jumlah_periode} bulan)`;
+      document.getElementById("kpiPredRev").textContent = formatRp(data.total_pred_revenue);
+      document.getElementById("kpiPredUnits").textContent = `Total estimasi ${data.total_pred_units} unit terjual`;
+      document.getElementById("kpiHistRev").textContent = formatRp(data.total_hist_revenue);
+      document.getElementById("kpiHistUnits").textContent = `Total historis ${data.total_hist_units} unit`;
+      document.getElementById("kpiTopRevName").textContent = data.top_revenue.kategori;
+      document.getElementById("kpiTopRevDesc").textContent = `${formatRp(data.top_revenue.total_pendapatan)} (${data.top_revenue.persentase}%)`;
+      document.getElementById("kpiTopVolName").textContent = data.top_volume.kategori;
+      document.getElementById("kpiTopVolDesc").textContent = `${data.top_volume.total_unit} unit (${data.top_volume.persentase}%)`;
+
+      const tbody = document.getElementById("forecastTableBody");
+      tbody.innerHTML = data.categories.map((item) => {
+        const badgeClass =
+          item.tren === "Naik" ? "bg-emerald-50 text-emerald-700" :
+          item.tren === "Turun" ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-600";
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-3 font-medium text-slate-900">${escapeHtml(item.kategori)}</td>
+            <td class="py-2.5 px-3 text-right">${item.rata_rata_unit} unit</td>
+            <td class="py-2.5 px-3 text-right font-semibold text-indigo-700">${item.prediksi_unit} unit</td>
+            <td class="py-2.5 px-3 text-right">${item.stok_buffer} unit</td>
+            <td class="py-2.5 px-3 text-right">${formatRp(item.prediksi_omzet)}</td>
+            <td class="py-2.5 px-3 text-center">
+              <span class="px-2 py-0.5 rounded-full text-xs font-medium ${badgeClass}">${item.tren}</span>
+            </td>
+          </tr>`;
+      }).join("");
+
+      const recEl = document.getElementById("recommendationsList");
+      recEl.innerHTML = data.recommendations.map((rec) => {
+        const border =
+          rec.tipe === "warning" ? "border-amber-400 bg-amber-50/60" :
+          rec.tipe === "alert" ? "border-rose-400 bg-rose-50/60" :
+          rec.tipe === "success" ? "border-emerald-400 bg-emerald-50/60" : "border-slate-300 bg-slate-50";
+        return `
+          <div class="border-l-4 ${border} p-3 rounded-r-lg text-xs leading-relaxed">
+            <p class="font-semibold text-slate-800 mb-0.5">${escapeHtml(rec.kategori)}</p>
+            <p class="text-slate-600">${escapeHtml(rec.pesan)}</p>
+          </div>`;
+      }).join("");
+
+      const rawBody = document.getElementById("rawTableBody");
+      rawBody.innerHTML = data.raw_data.map((row) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 px-3">${escapeHtml(row.bulan)}</td>
+          <td class="py-2 px-3 font-medium">${escapeHtml(row.kategori)}</td>
+          <td class="py-2 px-3 text-right">${row.unit}</td>
+          <td class="py-2 px-3 text-right">${formatRp(row.pendapatan)}</td>
+        </tr>`).join("");
+
+      renderCharts(data);
+    }
+
+    function renderCharts(data) {
+      if (trendChartInstance) trendChartInstance.destroy();
+      if (revenueChartInstance) revenueChartInstance.destroy();
+
+      const trendCtx = document.getElementById("trendChart").getContext("2d");
+      trendChartInstance = new Chart(trendCtx, {
+        type: "line",
+        data: {
+          labels: data.chart.months,
+          datasets: data.chart.series.map((s, idx) => ({
+            label: s.kategori,
+            data: s.units,
+            borderColor: PALETTE[idx % PALETTE.length],
+            backgroundColor: PALETTE[idx % PALETTE.length] + "22",
+            tension: 0.3,
+            fill: true,
+          })),
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+
+      const revCtx = document.getElementById("revenueChart").getContext("2d");
+      revenueChartInstance = new Chart(revCtx, {
+        type: "doughnut",
+        data: {
+          labels: data.categories.map((c) => c.kategori),
+          datasets: [{
+            data: data.categories.map((c) => c.total_pendapatan),
+            backgroundColor: data.categories.map((_, idx) => PALETTE[idx % PALETTE.length]),
+          }],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+    }
+
+    ["smaRange", "growthRange", "bufferRange"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", loadDashboard);
+    });
+
+    document.getElementById("txForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        bulan: document.getElementById("inputBulan").value,
+        kategori: document.getElementById("inputKategori").value,
+        jumlah_terjual: Number(document.getElementById("inputUnit").value),
+        total_pendapatan: Number(document.getElementById("inputPendapatan").value),
+      };
+      const res = await fetch("/api/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await res.json();
+      if (res.ok) {
+        showBanner(result.message);
+        document.getElementById("inputUnit").value = "";
+        document.getElementById("inputPendapatan").value = "";
+        loadDashboard();
+      } else {
+        showBanner(result.error, true);
+      }
+    });
+
+    document.getElementById("csvUpload").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const result = await res.json();
+      e.target.value = "";
+      if (res.ok) {
+        showBanner(result.message);
+        loadDashboard();
+      } else {
+        showBanner(result.error, true);
+      }
+    });
+
+    document.getElementById("btnReset").addEventListener("click", async () => {
+      const res = await fetch("/api/reset", { method: "POST" });
+      const result = await res.json();
+      showBanner(result.message);
+      loadDashboard();
+    });
+
+    loadDashboard();
+  </script>
+</body>
+</html>
